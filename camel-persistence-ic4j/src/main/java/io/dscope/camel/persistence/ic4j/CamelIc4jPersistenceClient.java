@@ -23,12 +23,13 @@ import org.apache.camel.impl.DefaultCamelContext;
 final class CamelIc4jPersistenceClient implements Ic4jPersistenceClient {
 
     private final PersistenceConfiguration configuration;
+    private final DefaultCamelContext camelContext;
     private final ProducerTemplate producerTemplate;
 
     CamelIc4jPersistenceClient(PersistenceConfiguration configuration) {
         this.configuration = configuration;
         try {
-            DefaultCamelContext camelContext = new DefaultCamelContext();
+            camelContext = new DefaultCamelContext();
             camelContext.start();
             this.producerTemplate = camelContext.createProducerTemplate();
             this.producerTemplate.start();
@@ -45,6 +46,15 @@ final class CamelIc4jPersistenceClient implements Ic4jPersistenceClient {
     @Override
     public Object query(String method, Object request) {
         return send("query", method, request);
+    }
+
+    void close() {
+        try {
+            producerTemplate.stop();
+            camelContext.stop();
+        } catch (Exception ex) {
+            throw new BackendUnavailableException("Unable to stop IC4J Camel client", ex);
+        }
     }
 
     private Object send(String methodType, String method, Object request) {

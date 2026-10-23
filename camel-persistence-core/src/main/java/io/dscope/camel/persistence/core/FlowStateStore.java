@@ -17,7 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
-public interface FlowStateStore {
+public interface FlowStateStore extends AutoCloseable {
 
     RehydratedState rehydrate(String flowType, String flowId);
 
@@ -32,4 +32,9 @@ public interface FlowStateStore {
     void writeSnapshot(String flowType, String flowId, long version, JsonNode snapshotJson, Map<String, Object> metadata);
 
     List<PersistedEvent> readEvents(String flowType, String flowId, long afterVersion, int limit);
+
+    @Override
+    default void close() {
+        // Stores without owned resources do not need cleanup.
+    }
 }

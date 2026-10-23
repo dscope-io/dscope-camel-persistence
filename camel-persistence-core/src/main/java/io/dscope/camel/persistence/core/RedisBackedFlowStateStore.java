@@ -41,7 +41,11 @@ class RedisBackedFlowStateStore implements FlowStateStore {
         }
 
         RehydratedState fallback = durableStore.rehydrate(flowType, flowId);
-        syncRedisFromDurableStore(fallback);
+        try {
+            syncRedisFromDurableStore(fallback);
+        } catch (RuntimeException ignored) {
+            // The durable result remains valid when cache warming fails.
+        }
         return fallback;
     }
 
@@ -83,6 +87,15 @@ class RedisBackedFlowStateStore implements FlowStateStore {
         return durableStore.readEvents(flowType, flowId, afterVersion, limit);
     }
 
+    @Override
+    public void close() {
+        try {
+            redisStore.close();
+        } finally {
+            durableStore.close();
+        }
+    }
+
     private static boolean isLikelyCacheMiss(RehydratedState state) {
         return state.envelope().version() == 0 && state.tailEvents().isEmpty();
     }
@@ -93,22 +106,15 @@ class RedisBackedFlowStateStore implements FlowStateStore {
             return;
         }
 
+        if (redisStore instanceof CacheStateStore cache) {
+            cache.replaceState(durableState);
+            return;
+        }
         redisStore.writeSnapshot(
-            envelope.flowType(),
-            envelope.flowId(),
-            envelope.snapshotVersion(),
-            envelope.snapshot(),
-            envelope.metadata()
+            envelope.flowType(), envelope.flowId(), envelope.snapshotVersion(), envelope.snapshot(), envelope.metadata()
         );
-
         if (!durableState.tailEvents().isEmpty()) {
-            redisStore.appendEvents(
-                envelope.flowType(),
-                envelope.flowId(),
-                envelope.snapshotVersion(),
-                durableState.tailEvents(),
-                null
-            );
+            redisStore.appendEvents(envelope.flowType(), envelope.flowId(), envelope.snapshotVersion(), durableState.tailEvents(), null);
         }
     }
 }

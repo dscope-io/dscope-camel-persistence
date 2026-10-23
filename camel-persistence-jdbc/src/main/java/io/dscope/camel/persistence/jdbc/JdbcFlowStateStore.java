@@ -23,6 +23,8 @@ import io.dscope.camel.persistence.core.RehydratedState;
 import io.dscope.camel.persistence.core.StateEnvelope;
 import io.dscope.camel.persistence.core.exception.BackendUnavailableException;
 import io.dscope.camel.persistence.core.exception.OptimisticConflictException;
+import io.dscope.camel.persistence.core.exception.PersistenceException;
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -46,6 +48,7 @@ public class JdbcFlowStateStore implements FlowStateStore {
     private static final Pattern STATEMENT_SEPARATOR = Pattern.compile(";\\s*(?:\\R|$)");
 
     private final ObjectMapper mapper = new ObjectMapper();
+    private final DataSource dataSource;
     private final String jdbcUrl;
     private final String jdbcUser;
     private final String jdbcPassword;
@@ -56,6 +59,15 @@ public class JdbcFlowStateStore implements FlowStateStore {
     }
 
     public JdbcFlowStateStore(String jdbcUrl, String jdbcUser, String jdbcPassword, String schemaDdlResource) {
+        this(null, jdbcUrl, jdbcUser, jdbcPassword, schemaDdlResource);
+    }
+
+    public JdbcFlowStateStore(DataSource dataSource, String jdbcUrl, String jdbcUser, String jdbcPassword) {
+        this(dataSource, jdbcUrl, jdbcUser, jdbcPassword, BUILTIN_SCHEMA_RESOURCE);
+    }
+
+    public JdbcFlowStateStore(DataSource dataSource, String jdbcUrl, String jdbcUser, String jdbcPassword, String schemaDdlResource) {
+        this.dataSource = dataSource;
         this.jdbcUrl = jdbcUrl;
         this.jdbcUser = jdbcUser == null ? "" : jdbcUser;
         this.jdbcPassword = jdbcPassword == null ? "" : jdbcPassword;
@@ -66,9 +78,14 @@ public class JdbcFlowStateStore implements FlowStateStore {
     @Override
     public RehydratedState rehydrate(String flowType, String flowId) {
         try (Connection connection = newConnection()) {
-            StateEnvelope envelope = readSnapshot(connection, flowType, flowId);
-            List<PersistedEvent> tail = readEvents(connection, flowType, flowId, envelope.snapshotVersion(), 100_000);
-            return new RehydratedState(envelope, tail);
+            StateEnvelope snapshot = readSnapshot(connection, flowType, flowId);
+            long head = currentVersion(connection, flowType, flowId);
+            long replay = head - snapshot.snapshotVersion();
+            if (replay > 100_000) {
+                throw new PersistenceException("JDBC replay limit exceeded for " + flowType + "/" + flowId + ": " + replay);
+            }
+            StateEnvelope envelope = new StateEnvelope(flowType, flowId, head, snapshot.snapshotVersion(), snapshot.snapshot(), snapshot.lastUpdatedAt(), snapshot.metadata());
+            return new RehydratedState(envelope, readEvents(connection, flowType, flowId, snapshot.snapshotVersion(), (int) replay));
         } catch (Exception e) {
             throw new BackendUnavailableException("JDBC rehydrate failed for " + flowType + "/" + flowId, e);
         }
@@ -81,15 +98,14 @@ public class JdbcFlowStateStore implements FlowStateStore {
             connection.setAutoCommit(false);
             try {
                 long currentVersion = currentVersion(connection, flowType, flowId);
+                if (idempotencyKey != null && !idempotencyKey.isBlank() && isDuplicate(connection, flowType, flowId, idempotencyKey)) {
+                    connection.rollback();
+                    return new AppendResult(currentVersion, currentVersion, true);
+                }
                 if (currentVersion != expectedVersion) {
                     throw new OptimisticConflictException(
                         "Version conflict for " + flowType + "/" + flowId + ": expected " + expectedVersion + " actual " + currentVersion
                     );
-                }
-
-                if (idempotencyKey != null && !idempotencyKey.isBlank() && isDuplicate(connection, flowType, flowId, idempotencyKey)) {
-                    connection.rollback();
-                    return new AppendResult(currentVersion, currentVersion, true);
                 }
 
                 long next = currentVersion;
@@ -128,6 +144,14 @@ public class JdbcFlowStateStore implements FlowStateStore {
         }
 
         try (Connection connection = newConnection()) {
+            connection.setAutoCommit(false);
+            long currentVersion = currentVersion(connection, flowType, flowId);
+            StateEnvelope existing = readSnapshot(connection, flowType, flowId);
+            if (version > currentVersion || version < existing.snapshotVersion()) {
+                throw new OptimisticConflictException(
+                    "Snapshot version " + version + " is invalid for " + flowType + "/" + flowId + "; current version " + currentVersion
+                );
+            }
             int updated;
             try (PreparedStatement update = connection.prepareStatement(
                 "UPDATE " + TABLE_SNAPSHOT + " SET version = ?, snapshot_json = ?, metadata_json = ?, last_updated_at = ?"
@@ -157,6 +181,9 @@ public class JdbcFlowStateStore implements FlowStateStore {
                     insert.executeUpdate();
                 }
             }
+            connection.commit();
+        } catch (OptimisticConflictException e) {
+            throw e;
         } catch (Exception e) {
             throw new BackendUnavailableException("JDBC snapshot write failed for " + flowType + "/" + flowId, e);
         }
@@ -441,10 +468,24 @@ public class JdbcFlowStateStore implements FlowStateStore {
     }
 
     private Connection newConnection() throws SQLException {
+        if (dataSource != null) {
+            return dataSource.getConnection();
+        }
         if (jdbcUser.isBlank()) {
             return DriverManager.getConnection(jdbcUrl);
         }
         return DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword);
+    }
+
+    @Override
+    public void close() {
+        if (dataSource instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                throw new BackendUnavailableException("Failed to close JDBC persistence resources", e);
+            }
+        }
     }
 
     private void createTableIfMissing(Statement statement, String ddl) throws SQLException {

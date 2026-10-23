@@ -13,10 +13,13 @@
  */
 package io.dscope.camel.persistence.jdbc;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import io.dscope.camel.persistence.core.FlowStateStore;
 import io.dscope.camel.persistence.core.FlowStateStoreProvider;
 import io.dscope.camel.persistence.core.PersistenceBackend;
 import io.dscope.camel.persistence.core.PersistenceConfiguration;
+import javax.sql.DataSource;
 
 public class JdbcFlowStateStoreProvider implements FlowStateStoreProvider {
 
@@ -27,7 +30,26 @@ public class JdbcFlowStateStoreProvider implements FlowStateStoreProvider {
 
     @Override
     public FlowStateStore create(PersistenceConfiguration configuration) {
+        DataSource dataSource = null;
+        if (configuration.jdbcPoolEnabled()) {
+            HikariConfig hikari = new HikariConfig();
+            hikari.setPoolName("camel-persistence-jdbc");
+            hikari.setJdbcUrl(configuration.jdbcUrl());
+            if (!configuration.jdbcUser().isBlank()) {
+                hikari.setUsername(configuration.jdbcUser());
+                hikari.setPassword(configuration.jdbcPassword());
+            }
+            hikari.setMaximumPoolSize(Math.max(1, configuration.jdbcPoolMaxSize()));
+            hikari.setMinimumIdle(Math.max(0, configuration.jdbcPoolMinIdle()));
+            hikari.setConnectionTimeout(Math.max(250L, configuration.jdbcPoolConnectionTimeoutMs()));
+            hikari.setIdleTimeout(Math.max(1000L, configuration.jdbcPoolIdleTimeoutMs()));
+            hikari.setMaxLifetime(Math.max(30000L, configuration.jdbcPoolMaxLifetimeMs()));
+            hikari.setInitializationFailTimeout(-1L);
+            hikari.setAutoCommit(true);
+            dataSource = new HikariDataSource(hikari);
+        }
         return new JdbcFlowStateStore(
+            dataSource,
             configuration.jdbcUrl(),
             configuration.jdbcUser(),
             configuration.jdbcPassword(),

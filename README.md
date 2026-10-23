@@ -2,7 +2,46 @@
 
 `camel-persistence` is a modular persistence layer for Camel-style flow state, with pluggable backends.
 
-[![version](https://img.shields.io/badge/version-1.3.1-brightgreen)](https://github.com/dscope-io/dscope-camel-persistence/releases/tag/v1.3.1)
+## Durable event delivery storage
+
+The optional `camel-persistence-events-jdbc:1.4.0` module provides
+`JdbcEventDeliveryStore` for PostgreSQL: atomic journal activation and queue
+creation, per-stream sequencing, subscriptions, replay, lease-fenced claims,
+acknowledgement progress and retention SQL. It has no MCP, AGUI, Spring or
+dealer/buyer dependency. Applications supply independent connection leases,
+`SecretCodec`, a table prefix, audience/recipient mappings and allowed filter keys.
+
+Apply the module's `db/postgres/event-delivery.sql` explicitly with a DDL account,
+adapting its `event_delivery_` prefix to your configured prefix. Constructors never
+execute DDL. Monza retains its existing `mcp_event_` tables. `JdbcUnitOfWork` owns
+independent READ COMMITTED commit/rollback/close boundaries; do not supply a
+transaction-aware connection that joins an unrelated caller transaction.
+
+The initial compatibility API uses `org.json` in this optional artifact, without
+adding JSON or delivery methods to core `FlowStateStore`. IDs retain the existing
+canonical algorithms. Compatibility defaults are seven-day retention/max TTL,
+60-second leases, five-minute signing-secret overlap and 64-KiB event summaries.
+Authorization, callback verification, encryption, HTTP, retry scheduling and
+external business-write reconciliation remain provider/application concerns.
+
+## Shared JDBC pools
+
+`camel-persistence-jdbc` also exposes `JdbcPoolFactory.create(name, source, settings)`
+for applications that need independently bounded named pools over an existing
+`javax.sql.DataSource`. `JdbcPoolFactory.Settings` specifies maximum/minimum
+connections, acquisition/validation deadlines, lifetime, idle and keepalive limits.
+Invalid bounds and unsafe pool names are rejected. The returned Hikari pool is
+owned and closed by the caller; the supplied DataSource remains caller-owned.
+The factory never initializes schema DDL or changes application authorization.
+
+Use separate pools/budgets for independent OAuth and delivery-store workloads.
+Driver login/socket/query/lock settings belong to the supplied source, not to this
+factory. Explicitly wrap a pool in a transaction-aware adapter only where joining
+the caller's transaction is intended; do not enlist an independent outbox commit
+in an authorization transaction. This utility does not turn `FlowStateStore` into
+a delivery queue or introduce protocol-specific storage APIs.
+
+[![version](https://img.shields.io/badge/version-1.4.0-brightgreen)](https://github.com/dscope-io/dscope-camel-persistence/releases/tag/v1.4.0)
 [![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![java](https://img.shields.io/badge/java-21-orange)](https://openjdk.org/)
 
@@ -34,9 +73,9 @@
 
 ## Version
 
-Current stable release: `1.3.1`
+Current stable release: `1.4.0`
 
-Canonical root artifact (parent POM): `io.dscope.camel:camel-persistence:1.3.1`
+Canonical root artifact (parent POM): `io.dscope.camel:camel-persistence:1.4.0`
 
 Canonical Maven package URL (PURL): `pkg:maven/io.dscope.camel/camel-persistence`
 
@@ -76,13 +115,13 @@ Use `core` plus one backend module (`jdbc`, `redis`, or `ic4j`).
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-core</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-jdbc</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 ```
 
@@ -92,13 +131,13 @@ Use `core` plus one backend module (`jdbc`, `redis`, or `ic4j`).
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-core</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-redis</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 ```
 
@@ -108,13 +147,13 @@ Use `core` plus one backend module (`jdbc`, `redis`, or `ic4j`).
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-core</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 
 <dependency>
   <groupId>io.dscope.camel</groupId>
   <artifactId>camel-persistence-ic4j</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 ```
 
@@ -124,8 +163,8 @@ For Redis cache plus IC4J durable persistence, include `camel-persistence-core`,
 
 ```groovy
 dependencies {
-  implementation 'io.dscope.camel:camel-persistence-core:1.3.1'
-  implementation 'io.dscope.camel:camel-persistence-jdbc:1.3.1'
+  implementation 'io.dscope.camel:camel-persistence-core:1.4.0'
+  implementation 'io.dscope.camel:camel-persistence-jdbc:1.4.0'
 }
 ```
 
@@ -133,8 +172,8 @@ For Redis backend:
 
 ```groovy
 dependencies {
-  implementation 'io.dscope.camel:camel-persistence-core:1.3.1'
-  implementation 'io.dscope.camel:camel-persistence-redis:1.3.1'
+  implementation 'io.dscope.camel:camel-persistence-core:1.4.0'
+  implementation 'io.dscope.camel:camel-persistence-redis:1.4.0'
 }
 ```
 
@@ -142,8 +181,8 @@ For IC4J / ICP backend:
 
 ```groovy
 dependencies {
-  implementation 'io.dscope.camel:camel-persistence-core:1.3.1'
-  implementation 'io.dscope.camel:camel-persistence-ic4j:1.3.1'
+  implementation 'io.dscope.camel:camel-persistence-core:1.4.0'
+  implementation 'io.dscope.camel:camel-persistence-ic4j:1.4.0'
 }
 ```
 
@@ -151,8 +190,8 @@ dependencies {
 
 ```kotlin
 dependencies {
-  implementation("io.dscope.camel:camel-persistence-core:1.3.1")
-  implementation("io.dscope.camel:camel-persistence-jdbc:1.3.1")
+  implementation("io.dscope.camel:camel-persistence-core:1.4.0")
+  implementation("io.dscope.camel:camel-persistence-jdbc:1.4.0")
 }
 ```
 
@@ -160,8 +199,8 @@ For Redis backend:
 
 ```kotlin
 dependencies {
-  implementation("io.dscope.camel:camel-persistence-core:1.3.1")
-  implementation("io.dscope.camel:camel-persistence-redis:1.3.1")
+  implementation("io.dscope.camel:camel-persistence-core:1.4.0")
+  implementation("io.dscope.camel:camel-persistence-redis:1.4.0")
 }
 ```
 
@@ -169,8 +208,8 @@ For IC4J / ICP backend:
 
 ```kotlin
 dependencies {
-  implementation("io.dscope.camel:camel-persistence-core:1.3.1")
-  implementation("io.dscope.camel:camel-persistence-ic4j:1.3.1")
+  implementation("io.dscope.camel:camel-persistence-core:1.4.0")
+  implementation("io.dscope.camel:camel-persistence-ic4j:1.4.0")
 }
 ```
 
@@ -263,7 +302,7 @@ var rehydrated = store.rehydrate("order", "order-123");
 ## Backend Notes
 
 - Provider resolution uses Java `ServiceLoader`; backend modules register `FlowStateStoreProvider` via `META-INF/services`.
-- `ic4j` uses `org.ic4j:ic4j-camel-core:0.8.2` and expects a canister implementing the Candid contract in `camel-persistence-ic4j/src/main/icp/persistence.did`.
+- `ic4j` uses `org.ic4j:ic4j-camel-core:0.8.5` and expects a canister implementing the Candid contract in `camel-persistence-ic4j/src/main/icp/persistence.did`.
 - `redis_ic4j` uses Redis as a best-effort cache over IC4J/ICP as the durable backend.
 
 ## Testing

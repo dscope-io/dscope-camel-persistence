@@ -14,11 +14,20 @@
 package io.dscope.camel.persistence.redis;
 
 import io.dscope.camel.persistence.core.FlowStateStore;
+import io.dscope.camel.persistence.core.AppendResult;
+import io.dscope.camel.persistence.core.PersistedEvent;
+import io.dscope.camel.persistence.core.exception.OptimisticConflictException;
 import io.dscope.camel.persistence.testkit.FlowStateStoreContractSuite;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RedisFlowStateStoreContractTest extends FlowStateStoreContractSuite {
 
@@ -34,6 +43,34 @@ class RedisFlowStateStoreContractTest extends FlowStateStoreContractSuite {
     @Override
     protected String flowType() {
         return "redis.contract.flow";
+    }
+
+    @Test
+    void retriesTheSameCommandBeforeCheckingTheExpectedVersion() {
+        FlowStateStore store = createStore();
+        String flowId = flowId();
+        PersistedEvent event = event(flowId, "state.created", Map.of("state", "CREATED"));
+
+        store.appendEvents(flowType(), flowId, 0L, List.of(event), "same-command");
+        AppendResult retry = store.appendEvents(flowType(), flowId, 0L, List.of(event), "same-command");
+
+        assertEquals(true, retry.duplicate());
+        assertEquals(1L, retry.nextVersion());
+    }
+
+    @Test
+    void rejectsSnapshotsAheadOfTheEventHead() {
+        FlowStateStore store = createStore();
+        String flowId = flowId();
+
+        assertThrows(
+            OptimisticConflictException.class,
+            () -> store.writeSnapshot(flowType(), flowId, 1L, mapper().createObjectNode(), Map.of())
+        );
+    }
+
+    private com.fasterxml.jackson.databind.ObjectMapper mapper() {
+        return new com.fasterxml.jackson.databind.ObjectMapper();
     }
 
     private boolean isRedisReachable(String uri) {

@@ -195,6 +195,13 @@ public class Ic4jFlowStateStore implements FlowStateStore {
         return new RehydratedState(envelope, List.of());
     }
 
+    @Override
+    public void close() {
+        if (client instanceof CamelIc4jPersistenceClient camelClient) {
+            camelClient.close();
+        }
+    }
+
     record AppendEventsRequest(String flowType, String flowId, long expectedVersion, List<IcpEventRecord> events, String idempotencyKey) {
     }
 

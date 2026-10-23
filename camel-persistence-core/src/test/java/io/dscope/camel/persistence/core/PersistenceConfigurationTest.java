@@ -27,7 +27,7 @@ class PersistenceConfigurationTest {
         assertEquals(PersistenceBackend.REDIS, config.backend());
         assertEquals(25, config.rehydrationPolicy().snapshotEveryEvents());
         assertEquals("http://127.0.0.1:4943/", config.icpReplicaUrl());
-        assertEquals(true, config.icpFetchRootKey());
+        assertEquals(false, config.icpFetchRootKey());
         assertEquals(true, config.icpLoadIdl());
     }
 

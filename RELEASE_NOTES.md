@@ -1,5 +1,11 @@
 # Release Notes
 
+## v1.4.0 (2026-09-12)
+
+- Updated the parent and all module artifact versions to `1.4.0`.
+- Updated Apache Camel to `4.22.0`, IC4J Camel to `0.8.5`, Jackson to `2.22.2`, JUnit to `6.1.3`, Jedis to `8.0.1`, HikariCP to `7.1.0`, and SLF4J Simple to `2.0.19`.
+- Updated Maven Compiler Plugin to `3.16.0` and Maven Surefire Plugin to `3.6.0`.
+
 ## Unreleased
 
 ### Documentation
@@ -23,6 +29,7 @@
 
 ### Validation
 - Reactor clean test and local Maven install completed successfully with `mvn clean test install`.
+- Maven Central deployment completed successfully with `scripts/deploy-central.sh`; deployment ID `9b1d3535-44f7-4661-9684-3ae513ad8be4` was validated by Central Portal.
 - Redis contract tests were skipped because Redis was not reachable at `redis://localhost:6379`.
 
 ## v1.3.0 (2026-05-03)

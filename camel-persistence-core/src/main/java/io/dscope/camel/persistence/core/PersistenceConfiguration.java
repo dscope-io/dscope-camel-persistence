@@ -25,6 +25,12 @@ public record PersistenceConfiguration(
     String jdbcUser,
     String jdbcPassword,
     String jdbcSchemaDdlResource,
+    boolean jdbcPoolEnabled,
+    int jdbcPoolMaxSize,
+    int jdbcPoolMinIdle,
+    long jdbcPoolConnectionTimeoutMs,
+    long jdbcPoolIdleTimeoutMs,
+    long jdbcPoolMaxLifetimeMs,
     String icpReplicaUrl,
     String icpCanisterId,
     boolean icpFetchRootKey,
@@ -44,6 +50,12 @@ public record PersistenceConfiguration(
     public static final String JDBC_USER = "camel.persistence.jdbc.user";
     public static final String JDBC_PASSWORD = "camel.persistence.jdbc.password";
     public static final String JDBC_SCHEMA_DDL_RESOURCE = "camel.persistence.jdbc.schema.ddl-resource";
+    public static final String JDBC_POOL_ENABLED = "camel.persistence.jdbc.pool.enabled";
+    public static final String JDBC_POOL_MAX_SIZE = "camel.persistence.jdbc.pool.max-size";
+    public static final String JDBC_POOL_MIN_IDLE = "camel.persistence.jdbc.pool.min-idle";
+    public static final String JDBC_POOL_CONNECTION_TIMEOUT_MS = "camel.persistence.jdbc.pool.connection-timeout-ms";
+    public static final String JDBC_POOL_IDLE_TIMEOUT_MS = "camel.persistence.jdbc.pool.idle-timeout-ms";
+    public static final String JDBC_POOL_MAX_LIFETIME_MS = "camel.persistence.jdbc.pool.max-lifetime-ms";
     public static final String ICP_REPLICA_URL = "camel.persistence.icp.replica-url";
     public static final String ICP_CANISTER_ID = "camel.persistence.icp.canister-id";
     public static final String ICP_FETCH_ROOT_KEY = "camel.persistence.icp.fetch-root-key";
@@ -64,9 +76,15 @@ public record PersistenceConfiguration(
         String jdbcUser = properties.getProperty(JDBC_USER, "");
         String jdbcPassword = properties.getProperty(JDBC_PASSWORD, "");
         String jdbcSchemaDdlResource = properties.getProperty(JDBC_SCHEMA_DDL_RESOURCE, "builtin");
+        boolean jdbcPoolEnabled = Boolean.parseBoolean(properties.getProperty(JDBC_POOL_ENABLED, "true"));
+        int jdbcPoolMaxSize = Integer.parseInt(properties.getProperty(JDBC_POOL_MAX_SIZE, "4"));
+        int jdbcPoolMinIdle = Integer.parseInt(properties.getProperty(JDBC_POOL_MIN_IDLE, "0"));
+        long jdbcPoolConnectionTimeoutMs = Long.parseLong(properties.getProperty(JDBC_POOL_CONNECTION_TIMEOUT_MS, "10000"));
+        long jdbcPoolIdleTimeoutMs = Long.parseLong(properties.getProperty(JDBC_POOL_IDLE_TIMEOUT_MS, "60000"));
+        long jdbcPoolMaxLifetimeMs = Long.parseLong(properties.getProperty(JDBC_POOL_MAX_LIFETIME_MS, "600000"));
         String icpReplicaUrl = properties.getProperty(ICP_REPLICA_URL, "http://127.0.0.1:4943/");
         String icpCanisterId = properties.getProperty(ICP_CANISTER_ID, "");
-        boolean icpFetchRootKey = Boolean.parseBoolean(properties.getProperty(ICP_FETCH_ROOT_KEY, "true"));
+        boolean icpFetchRootKey = Boolean.parseBoolean(properties.getProperty(ICP_FETCH_ROOT_KEY, "false"));
         boolean icpLoadIdl = Boolean.parseBoolean(properties.getProperty(ICP_LOAD_IDL, "true"));
         String icpIdlFile = properties.getProperty(ICP_IDL_FILE, "");
         int icpWaiterTimeout = Integer.parseInt(properties.getProperty(ICP_WAITER_TIMEOUT, "60"));
@@ -81,6 +99,12 @@ public record PersistenceConfiguration(
             jdbcUser,
             jdbcPassword,
             jdbcSchemaDdlResource,
+            jdbcPoolEnabled,
+            jdbcPoolMaxSize,
+            jdbcPoolMinIdle,
+            jdbcPoolConnectionTimeoutMs,
+            jdbcPoolIdleTimeoutMs,
+            jdbcPoolMaxLifetimeMs,
             icpReplicaUrl,
             icpCanisterId,
             icpFetchRootKey,
@@ -89,5 +113,43 @@ public record PersistenceConfiguration(
             icpWaiterTimeout,
             icpWaiterSleep
         );
+    }
+
+    @Override
+    public String toString() {
+        return "PersistenceConfiguration[enabled=" + enabled
+            + ", backend=" + backend
+            + ", rehydrationPolicy=" + rehydrationPolicy
+            + ", redisUri=" + redactUri(redisUri)
+            + ", redisKeyPrefix=" + redisKeyPrefix
+            + ", jdbcUrl=" + redactUri(jdbcUrl)
+            + ", jdbcUser=" + redact(jdbcUser)
+            + ", jdbcPassword=<redacted>"
+            + ", jdbcSchemaDdlResource=" + jdbcSchemaDdlResource
+            + ", jdbcPoolEnabled=" + jdbcPoolEnabled
+            + ", jdbcPoolMaxSize=" + jdbcPoolMaxSize
+            + ", jdbcPoolMinIdle=" + jdbcPoolMinIdle
+            + ", jdbcPoolConnectionTimeoutMs=" + jdbcPoolConnectionTimeoutMs
+            + ", jdbcPoolIdleTimeoutMs=" + jdbcPoolIdleTimeoutMs
+            + ", jdbcPoolMaxLifetimeMs=" + jdbcPoolMaxLifetimeMs
+            + ", icpReplicaUrl=" + redactUri(icpReplicaUrl)
+            + ", icpCanisterId=" + icpCanisterId
+            + ", icpFetchRootKey=" + icpFetchRootKey
+            + ", icpLoadIdl=" + icpLoadIdl
+            + ", icpIdlFile=" + icpIdlFile
+            + ", icpWaiterTimeout=" + icpWaiterTimeout
+            + ", icpWaiterSleep=" + icpWaiterSleep + "]";
+    }
+
+    private static String redact(String value) {
+        return value == null || value.isBlank() ? "" : "<redacted>";
+    }
+
+    private static String redactUri(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.replaceFirst("//[^/@]*@", "//<redacted>@")
+            .replaceAll("(?i)(password|token|secret)=([^&;]+)", "$1=<redacted>");
     }
 }

@@ -27,6 +27,8 @@ public class RedisFlowStateStoreProvider implements FlowStateStoreProvider {
 
     @Override
     public FlowStateStore create(PersistenceConfiguration configuration) {
-        return new RedisFlowStateStore(configuration.redisUri(), configuration.redisKeyPrefix());
+        return new RedisFlowStateStore(
+            configuration.redisUri(), configuration.redisKeyPrefix(), configuration.rehydrationPolicy().maxReplayEvents()
+        );
     }
 }

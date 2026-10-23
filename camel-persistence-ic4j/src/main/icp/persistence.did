@@ -1,6 +1,6 @@
 type AppendResult = record {
-  previousVersion : nat64;
-  nextVersion : nat64;
+  previousVersion : nat;
+  nextVersion : nat;
   duplicate : bool;
 };
 
@@ -8,7 +8,7 @@ type PersistedEvent = record {
   eventId : text;
   flowType : text;
   flowId : text;
-  sequence : nat64;
+  sequence : nat;
   eventType : text;
   payloadJson : text;
   occurredAt : text;
@@ -18,8 +18,8 @@ type PersistedEvent = record {
 type StateEnvelope = record {
   flowType : text;
   flowId : text;
-  version : nat64;
-  snapshotVersion : nat64;
+  version : nat;
+  snapshotVersion : nat;
   snapshotJson : text;
   lastUpdatedAt : text;
   metadataJson : text;
@@ -38,7 +38,7 @@ type PersistenceError = record {
 type AppendEventsRequest = record {
   flowType : text;
   flowId : text;
-  expectedVersion : nat64;
+  expectedVersion : nat;
   events : vec PersistedEvent;
   idempotencyKey : text;
 };
@@ -51,7 +51,7 @@ type AppendEventsResponse = record {
 type WriteSnapshotRequest = record {
   flowType : text;
   flowId : text;
-  version : nat64;
+  version : nat;
   snapshotJson : text;
   metadataJson : text;
 };
@@ -69,7 +69,7 @@ type FlowKey = record {
 type ReadEventsRequest = record {
   flowType : text;
   flowId : text;
-  afterVersion : nat64;
+  afterVersion : nat;
   limit : nat32;
 };
 
